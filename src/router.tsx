@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 
 import { AuthLayout } from "./layout/AuthLayout";
 import { ErrorLayout } from "./layout/ErrorLayout";
@@ -13,7 +13,7 @@ import { ClassesDashboard } from "./pages/dashboard/ClassesDashboard";
 const router = createBrowserRouter([
 
     {
-        path : "/auth/*",
+        path : "/auth/",
         element : <AuthLayout/>,
         children : [
             {
@@ -27,11 +27,15 @@ const router = createBrowserRouter([
         ]
     },
     {
-        path : "/dashboard",
+        path : "/dashboard/",
         element : <DashboardLayout/>,
         children : [
             {
-                path : "/classes",
+                index : true,
+                element : <Navigate to="classes" replace />
+            },
+            {
+                path : "classes",
                 element : <ClassesDashboard/>
             }
         ]

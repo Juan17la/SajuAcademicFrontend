@@ -1,5 +1,9 @@
 @import "tailwindcss";   
 
+@theme {
+  --breakpoint-xs: 30rem;
+}
+
 html {
   font-size: 16px;
   line-height: 1.5;
