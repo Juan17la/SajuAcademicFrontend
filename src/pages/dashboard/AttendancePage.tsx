@@ -1,0 +1,325 @@
+import { useParams, useNavigate } from "react-router";
+import { useState } from "react";
+import {
+  classes,
+  getStudentsByClass,
+  attendanceSessions,
+  attendanceRecords,
+} from "../../data/mockData";
+import type { AttendanceStatus } from "../../data/mockData";
+import {
+  ArrowLeft,
+  Table2,
+  Layers,
+  CalendarPlus,
+  Check,
+  X,
+  Clock,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+import { SwipeCard } from "../../components/ui/SwipeCard";
+
+const statusConfig: Record<AttendanceStatus, { color: string; bg: string; label: string }> = {
+  present: { color: "text-emerald-700", bg: "bg-emerald-100", label: "Present" },
+  absent: { color: "text-red-700", bg: "bg-red-100", label: "Absent" },
+  late: { color: "text-amber-700", bg: "bg-amber-100", label: "Late" },
+  justified: { color: "text-blue-700", bg: "bg-blue-100", label: "Justified" },
+};
+
+export function AttendancePage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<"table" | "swipe">("table");
+  const [selectedSessionIdx, setSelectedSessionIdx] = useState(0);
+  const [swipeStatuses, setSwipeStatuses] = useState<Record<string, AttendanceStatus>>({});
+
+  const cls = classes.find((c) => c.id === id);
+  const classStudents = id ? getStudentsByClass(id) : [];
+  const classSessions = id
+    ? attendanceSessions.filter((s) => s.classId === id).sort((a, b) => b.sessionDate.localeCompare(a.sessionDate))
+    : [];
+
+  if (!cls) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64">
+        <p className="text-lg font-bold text-stone-900">Class not found</p>
+        <button onClick={() => navigate("/dashboard/classes")} className="mt-4 text-emerald-700 font-bold underline">
+          Back to classes
+        </button>
+      </div>
+    );
+  }
+
+  const currentSession = classSessions[selectedSessionIdx];
+  const sessionRecords = currentSession
+    ? attendanceRecords.filter((r) => r.sessionId === currentSession.id)
+    : [];
+
+  const getStatus = (studentId: string): AttendanceStatus | null => {
+    const record = sessionRecords.find((r) => r.studentId === studentId);
+    return record ? record.status : null;
+  };
+
+  const handleSwipe = (direction: string, studentId: string) => {
+    let status: AttendanceStatus;
+    if (direction === "right") status = "present";
+    else if (direction === "left") status = "absent";
+    else if (direction === "up") status = "late";
+    else return;
+
+    setSwipeStatuses((prev) => ({ ...prev, [studentId]: status }));
+  };
+
+  const handleButtonStatus = (studentId: string, status: AttendanceStatus) => {
+    setSwipeStatuses((prev) => ({ ...prev, [studentId]: status }));
+  };
+
+  const remainingStudents = classStudents.filter((s) => !swipeStatuses[s.id]);
+  const currentSwipeStudent = remainingStudents[0];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={() => navigate(`/dashboard/classes/${cls.id}`)}
+            className="p-2 border-2 border-stone-900 bg-white shadow-[3px_3px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917] active:translate-x-1 active:translate-y-1 active:shadow-none transition-all"
+          >
+            <ArrowLeft size={20} className="text-stone-900" />
+          </button>
+          <div>
+            <h2 className="text-xl font-bold text-stone-900 uppercase tracking-wide">{cls.name}</h2>
+            <p className="text-xs text-stone-600">Attendance</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setMode("table")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold uppercase border-2 border-stone-900 transition-all ${
+              mode === "table"
+                ? "bg-stone-900 text-white shadow-[3px_3px_0_0_#047857]"
+                : "bg-white text-stone-900 shadow-[3px_3px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917]"
+            }`}
+          >
+            <Table2 size={14} />
+            Table
+          </button>
+          <button
+            onClick={() => setMode("swipe")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold uppercase border-2 border-stone-900 transition-all ${
+              mode === "swipe"
+                ? "bg-stone-900 text-white shadow-[3px_3px_0_0_#047857]"
+                : "bg-white text-stone-900 shadow-[3px_3px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917]"
+            }`}
+          >
+            <Layers size={14} />
+            Swipe
+          </button>
+        </div>
+      </div>
+
+      {mode === "table" && (
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setSelectedSessionIdx((p) => Math.min(p + 1, classSessions.length - 1))}
+                disabled={selectedSessionIdx >= classSessions.length - 1}
+                className="p-1.5 border-2 border-stone-900 bg-white shadow-[2px_2px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <ChevronLeft size={16} className="text-stone-900" />
+              </button>
+              <div className="bg-white border-2 border-stone-900 px-4 py-2 text-center">
+                <p className="text-xs text-stone-600 uppercase font-bold">Session</p>
+                <p className="text-sm font-bold text-stone-900">
+                  {currentSession ? new Date(currentSession.sessionDate).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "No sessions"}
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedSessionIdx((p) => Math.max(p - 1, 0))}
+                disabled={selectedSessionIdx <= 0}
+                className="p-1.5 border-2 border-stone-900 bg-white shadow-[2px_2px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <ChevronRight size={16} className="text-stone-900" />
+              </button>
+            </div>
+
+            <button className="flex items-center gap-2 px-4 py-2 bg-emerald-700 border-2 border-stone-900 text-sm font-semibold text-white shadow-[4px_4px_0_0_#1c1917] transition-all duration-200 hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[2px_2px_0_0_#1c1917] hover:bg-emerald-800 active:translate-x-1 active:translate-y-1 active:shadow-none">
+              <CalendarPlus size={16} />
+              New Session
+            </button>
+          </div>
+
+          <div className="flex gap-4 text-xs font-bold mb-2">
+            {Object.entries(statusConfig).map(([key, val]) => (
+              <div key={key} className="flex items-center gap-1.5">
+                <div className={`w-3 h-3 ${val.bg} border border-stone-900`} />
+                <span className={val.color}>{val.label}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="bg-white border-2 border-stone-900 shadow-[4px_4px_0_0_#1c1917] overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b-2 border-stone-900 bg-stone-50">
+                  <th className="px-4 py-2 text-left font-bold text-stone-900 uppercase text-xs sticky left-0 bg-stone-50 z-10">#</th>
+                  <th className="px-4 py-2 text-left font-bold text-stone-900 uppercase text-xs">Student</th>
+                  <th className="px-4 py-2 text-left font-bold text-stone-900 uppercase text-xs">Code</th>
+                  <th className="px-4 py-2 text-center font-bold text-stone-900 uppercase text-xs">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {classStudents.map((student, idx) => {
+                  const status = getStatus(student.id);
+                  const cfg = status ? statusConfig[status] : null;
+                  return (
+                    <tr key={student.id} className="border-b border-stone-200 hover:bg-emerald-700/5 transition-colors">
+                      <td className="px-4 py-2 text-stone-600 font-mono text-xs sticky left-0 bg-white">{idx + 1}</td>
+                      <td className="px-4 py-2 font-semibold text-stone-900">
+                        {student.firstName} {student.lastName}
+                      </td>
+                      <td className="px-4 py-2 text-stone-600 font-mono text-xs">{student.studentCode}</td>
+                      <td className="px-4 py-2 text-center">
+                        {cfg ? (
+                          <span className={`inline-flex items-center gap-1 px-3 py-1 text-xs font-bold ${cfg.bg} ${cfg.color} border border-stone-900`}>
+                            {status === "present" && <Check size={12} />}
+                            {status === "absent" && <X size={12} />}
+                            {status === "late" && <Clock size={12} />}
+                            {cfg.label}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-stone-400">--</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {mode === "swipe" && (
+        <div className="flex flex-col items-center gap-4">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setSelectedSessionIdx((p) => Math.min(p + 1, classSessions.length - 1))}
+              disabled={selectedSessionIdx >= classSessions.length - 1}
+              className="p-1.5 border-2 border-stone-900 bg-white shadow-[2px_2px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all disabled:opacity-50"
+            >
+              <ChevronLeft size={16} className="text-stone-900" />
+            </button>
+            <div className="bg-white border-2 border-stone-900 px-4 py-2 text-center">
+              <p className="text-xs text-stone-600 uppercase font-bold">Session</p>
+              <p className="text-sm font-bold text-stone-900">
+                {currentSession ? new Date(currentSession.sessionDate).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "No sessions"}
+              </p>
+            </div>
+            <button
+              onClick={() => setSelectedSessionIdx((p) => Math.max(p - 1, 0))}
+              disabled={selectedSessionIdx <= 0}
+              className="p-1.5 border-2 border-stone-900 bg-white shadow-[2px_2px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all disabled:opacity-50"
+            >
+              <ChevronRight size={16} className="text-stone-900" />
+            </button>
+          </div>
+
+          <p className="text-xs text-stone-600 font-semibold">
+            {remainingStudents.length} of {classStudents.length} students remaining
+          </p>
+
+          <div className="flex gap-6 text-xs font-bold">
+            <div className="flex items-center gap-1 text-red-700">
+              <ChevronLeft size={14} /> Swipe left: Absent
+            </div>
+            <div className="flex items-center gap-1 text-emerald-700">
+              Swipe right: Present <ChevronRight size={14} />
+            </div>
+            <div className="flex items-center gap-1 text-amber-700">
+              Swipe up: Late
+            </div>
+          </div>
+
+          <div className="relative w-72 h-96">
+            {currentSwipeStudent ? (
+              <SwipeCard
+                key={currentSwipeStudent.id}
+                onSwipe={(dir) => handleSwipe(dir, currentSwipeStudent.id)}
+              >
+                <div className="w-20 h-20 bg-emerald-700 border-2 border-stone-900 flex items-center justify-center mb-4">
+                  <span className="text-2xl font-bold text-white">
+                    {currentSwipeStudent.firstName[0]}{currentSwipeStudent.lastName[0]}
+                  </span>
+                </div>
+                <h3 className="text-lg font-bold text-stone-900 text-center">
+                  {currentSwipeStudent.firstName} {currentSwipeStudent.lastName}
+                </h3>
+                <p className="text-xs text-stone-600 font-mono mt-1">{currentSwipeStudent.studentCode}</p>
+                <div className="mt-6 flex flex-col items-center gap-1">
+                  <span className="text-[10px] text-stone-400 uppercase font-bold">Swipe to mark</span>
+                </div>
+              </SwipeCard>
+            ) : (
+              <div className="w-72 h-96 bg-emerald-700/10 border-2 border-emerald-700 flex flex-col items-center justify-center">
+                <Check size={48} className="text-emerald-700 mb-3" />
+                <p className="text-lg font-bold text-emerald-700">All Done!</p>
+                <p className="text-xs text-stone-600 mt-1">All students have been marked.</p>
+              </div>
+            )}
+          </div>
+
+          {currentSwipeStudent && (
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => handleButtonStatus(currentSwipeStudent.id, "absent")}
+                className="flex items-center gap-2 px-4 py-2 bg-red-100 border-2 border-stone-900 text-sm font-bold text-red-700 shadow-[3px_3px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917] active:translate-x-1 active:translate-y-1 active:shadow-none transition-all"
+              >
+                <X size={16} />
+                Absent
+              </button>
+              <button
+                onClick={() => handleButtonStatus(currentSwipeStudent.id, "late")}
+                className="flex items-center gap-2 px-4 py-2 bg-amber-100 border-2 border-stone-900 text-sm font-bold text-amber-700 shadow-[3px_3px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917] active:translate-x-1 active:translate-y-1 active:shadow-none transition-all"
+              >
+                <Clock size={16} />
+                Late
+              </button>
+              <button
+                onClick={() => handleButtonStatus(currentSwipeStudent.id, "present")}
+                className="flex items-center gap-2 px-4 py-2 bg-emerald-100 border-2 border-stone-900 text-sm font-bold text-emerald-700 shadow-[3px_3px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917] active:translate-x-1 active:translate-y-1 active:shadow-none transition-all"
+              >
+                <Check size={16} />
+                Present
+              </button>
+            </div>
+          )}
+
+          {Object.keys(swipeStatuses).length > 0 && (
+            <div className="w-full max-w-md bg-white border-2 border-stone-900 shadow-[4px_4px_0_0_#1c1917] p-4">
+              <h4 className="text-xs font-bold text-stone-900 uppercase mb-3">Marked Students</h4>
+              <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
+                {classStudents
+                  .filter((s) => swipeStatuses[s.id])
+                  .map((s) => {
+                    const cfg = statusConfig[swipeStatuses[s.id]];
+                    return (
+                      <div key={s.id} className="flex items-center justify-between py-1 border-b border-stone-100 last:border-0">
+                        <span className="text-xs font-semibold text-stone-900">{s.firstName} {s.lastName}</span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 ${cfg.bg} ${cfg.color} border border-stone-900`}>
+                          {cfg.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
