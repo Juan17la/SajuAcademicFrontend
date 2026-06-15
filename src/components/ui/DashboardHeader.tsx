@@ -1,12 +1,20 @@
-// import { NavbarBrutalist } from "./NavbarBrutalist";
+import { NavbarBrutalist } from "./NavbarBrutalist";
+import { UserMenu } from "./UserMenu";
+import { GraduationCap } from "lucide-react";
 
 export function DashboardHeader() {
   return (
-    <header className="w-full bg-emerald-700/95 border-b-4 border-emerald-700 shadow-[0px_4px_0_0_#1c1917] py-1 px-6 flex items-center justify-between">
-      <a className="text-3xl text-black/80 font-extrabold tracking-tight" href="/dashboard/classes">
-        SajuAcademic
+    <header className="w-full bg-emerald-700 border-b-4 border-stone-900 shadow-[0px_4px_0_0_#1c1917] px-6 py-2 flex items-center justify-between">
+      <a href="/dashboard/classes" className="flex items-center gap-2 text-white/90 hover:text-white transition-colors">
+        <GraduationCap size={28} />
+        <span className="text-2xl font-extrabold tracking-tight hidden sm:inline">
+          SajuAcademic
+        </span>
       </a>
-      {/* <NavbarBrutalist /> */}
+      <div className="flex items-center gap-4">
+        <NavbarBrutalist />
+        <UserMenu />
+      </div>
     </header>
   );
 }
