@@ -1,19 +1,97 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ClassCard } from "../../components/ui/ClassCard";
 import { ClassModal } from "../../components/ui/ClassModal";
-import { classes as initialClasses, getTopStudents } from "../../data/mockData";
-import type { Class } from "../../data/mockData";
-import { Plus, TrendingUp, Medal } from "lucide-react";
+import { getClasses, deleteClass } from "../../services/class.service";
+import { getDashboard } from "../../services/dashboard.service";
+import type { ApiClass } from "../../types/api";
+import { Plus, TrendingUp, Medal, Loader2 } from "lucide-react";
+import { ApiError } from "../../lib/api";
 
 export function ClassesDashboard() {
-  const [classList, setClassList] = useState<Class[]>(initialClasses);
+  const [classList, setClassList] = useState<ApiClass[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const topStudents = getTopStudents(5);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [topStudents, setTopStudents] = useState<any[]>([]);
 
-  const handleCreateClass = (cls: Class) => {
+  useEffect(() => {
+    loadClasses();
+  }, []);
+
+  async function loadClasses() {
+    try {
+      setLoading(true);
+      const classes = await getClasses();
+      setClassList(classes);
+      
+      // Load top students from all classes
+      const allTopStudents: any[] = [];
+      for (const cls of classes.slice(0, 3)) {
+        try {
+          const dashboard = await getDashboard(cls.id);
+          if (dashboard.topStudents) {
+            allTopStudents.push(
+              ...dashboard.topStudents.slice(0, 3).map((s: any) => ({
+                student: s.student,
+                className: cls.name,
+                average: s.average,
+              }))
+            );
+          }
+        } catch {
+          // Ignore errors for individual class dashboards
+        }
+      }
+      setTopStudents(allTopStudents.sort((a, b) => b.average - a.average).slice(0, 5));
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Failed to load classes");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const handleCreateClass = async (cls: ApiClass) => {
     setClassList(prev => [...prev, cls]);
     setIsModalOpen(false);
   };
+
+  const handleDeleteClass = async (classId: string) => {
+    if (!window.confirm("Delete this class? All associated data will be removed. This action cannot be undone.")) return;
+    try {
+      await deleteClass(classId);
+      setClassList(prev => prev.filter(c => c.id !== classId));
+    } catch (err) {
+      console.error("Failed to delete class", err);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-center">
+          <p className="text-red-700 font-bold">{error}</p>
+          <button
+            onClick={loadClasses}
+            className="mt-2 text-emerald-700 font-bold underline"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col lg:flex-row gap-6">
@@ -38,8 +116,9 @@ export function ClassesDashboard() {
               id={cls.id}
               name={cls.name}
               scoreType={cls.scoreType}
-              studentCount={cls.studentCount}
-              activityCount={cls.activityCount}
+              studentCount={0}
+              activityCount={0}
+              onDelete={handleDeleteClass}
             />
           ))}
         </div>
@@ -56,7 +135,7 @@ export function ClassesDashboard() {
           <div className="p-3 flex flex-col gap-2">
             {topStudents.map((item, idx) => (
               <div
-                key={item.student.id}
+                key={`${item.student.id}-${idx}`}
                 className="flex items-center gap-3 p-2 border-b border-stone-200 last:border-b-0"
               >
                 <div className={`w-7 h-7 flex items-center justify-center border-2 border-stone-900 font-bold text-xs ${
@@ -66,7 +145,7 @@ export function ClassesDashboard() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-bold text-stone-900 truncate">
-                    {item.student.firstName} {item.student.lastName}
+                    {item.student.firstName}{item.student.lastName ? ` ${item.student.lastName}` : ''}
                   </p>
                   <p className="text-[10px] text-stone-600 truncate">{item.className}</p>
                 </div>

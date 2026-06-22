@@ -1,4 +1,5 @@
 import { useParams, useNavigate } from "react-router";
+import { useState, useEffect } from "react";
 import {
   Chart as ChartJS,
   ArcElement,
@@ -11,12 +12,6 @@ import {
 } from "chart.js";
 import { Doughnut, Bar } from "react-chartjs-2";
 import {
-  classes,
-  getStudentsByClass,
-  getStudentAverage,
-  getClassStats,
-} from "../../data/mockData";
-import {
   Users,
   ClipboardList,
   TrendingUp,
@@ -26,12 +21,17 @@ import {
   Download,
   ArrowLeft,
   Award,
+  Loader2,
 } from "lucide-react";
-import { useState } from "react";
 import { ExportModal } from "../../components/ui/ExportModal";
 import { StudentModal } from "../../components/ui/StudentModal";
 import { useClassData } from "../../contexts/ClassDataContext";
-import type { Student } from "../../data/mockData";
+import { getClassById } from "../../services/class.service";
+import { getStudentsByClassId } from "../../services/student.service";
+import { getDashboard } from "../../services/dashboard.service";
+import { importStudents } from "../../services/student.service";
+import type { ApiClass, ApiStudent } from "../../types/api";
+import { ApiError } from "../../lib/api";
 
 ChartJS.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement, Title);
 
@@ -40,13 +40,70 @@ export function ClassDetailDashboard() {
   const navigate = useNavigate();
   const [showExport, setShowExport] = useState(false);
   const [showStudentModal, setShowStudentModal] = useState(false);
-  const { addStudent } = useClassData();
+  const { setClassData, setStudents, addStudent } = useClassData();
 
-  const cls = classes.find((c) => c.id === id);
-  if (!cls) {
+  const [cls, setCls] = useState<ApiClass | null>(null);
+  const [classStudents, setClassStudents] = useState<ApiStudent[]>([]);
+  const [dashboard, setDashboard] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (id) {
+      loadClassData(id);
+    }
+  }, [id]);
+
+  async function loadClassData(classId: string) {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const [classData, students, dashboardData] = await Promise.all([
+        getClassById(classId),
+        getStudentsByClassId(classId),
+        getDashboard(classId),
+      ]);
+
+      setCls(classData);
+      setClassStudents(students);
+      setDashboard(dashboardData);
+      setClassData(classData);
+      setStudents(students);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Failed to load class data");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const handleAddStudents = async (names: string) => {
+    if (!id) return;
+    try {
+      const result = await importStudents(id, names);
+      result.imported.forEach((student: ApiStudent) => addStudent(student));
+      navigate(`/dashboard/classes/${id}/students`);
+    } catch (err) {
+      console.error("Failed to add students", err);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
+      </div>
+    );
+  }
+
+  if (error || !cls) {
     return (
       <div className="flex flex-col items-center justify-center h-64">
-        <p className="text-lg font-bold text-stone-900">Class not found</p>
+        <p className="text-lg font-bold text-stone-900">{error || "Class not found"}</p>
         <button
           onClick={() => navigate("/dashboard/classes")}
           className="mt-4 text-emerald-700 font-bold underline"
@@ -57,27 +114,30 @@ export function ClassDetailDashboard() {
     );
   }
 
-  const stats = getClassStats(cls.id)!;
-  const classStudents = getStudentsByClass(cls.id);
-  const ranked = classStudents
-    .map((s) => ({ student: s, average: getStudentAverage(s.id, cls.id) }))
-    .sort((a, b) => b.average - a.average);
-
   const formatAvg = (val: number) => {
     if (cls.scoreType === "percentage") return `${val.toFixed(1)}%`;
     return val.toFixed(1);
   };
+
+  const stats = dashboard?.summary || {
+    totalStudents: classStudents.length,
+    totalActivities: 0,
+    totalAttendanceSessions: 0,
+    classAverage: 0,
+  };
+
+  const ranked = dashboard?.topStudents || [];
 
   const gradeChartData = {
     labels: ["Excellent (90+)", "Good (80-89)", "Average (70-79)", "Below (60-69)", "Failing (<60)"],
     datasets: [
       {
         data: [
-          stats.gradeDistribution.excellent,
-          stats.gradeDistribution.good,
-          stats.gradeDistribution.average,
-          stats.gradeDistribution.below,
-          stats.gradeDistribution.failing,
+          ranked.filter((s: any) => s.average >= 90).length,
+          ranked.filter((s: any) => s.average >= 80 && s.average < 90).length,
+          ranked.filter((s: any) => s.average >= 70 && s.average < 80).length,
+          ranked.filter((s: any) => s.average >= 60 && s.average < 70).length,
+          ranked.filter((s: any) => s.average < 60).length,
         ],
         backgroundColor: ["#047857", "#059669", "#fbbf24", "#f97316", "#dc2626"],
         borderColor: "#1c1917",
@@ -90,13 +150,7 @@ export function ClassDetailDashboard() {
     labels: ["Exams", "Assignments", "Projects", "Quizzes", "Behavior"],
     datasets: [
       {
-        data: [
-          stats.activityTypeBreakdown.exam,
-          stats.activityTypeBreakdown.assignment,
-          stats.activityTypeBreakdown.project,
-          stats.activityTypeBreakdown.quiz,
-          stats.activityTypeBreakdown.behavior,
-        ],
+        data: [0, 0, 0, 0, 0], // Placeholder - will need to fetch activities
         backgroundColor: ["#047857", "#065f46", "#0d9488", "#14b8a6", "#eab308"],
         borderColor: "#1c1917",
         borderWidth: 2,
@@ -116,15 +170,11 @@ export function ClassDetailDashboard() {
   };
 
   const statCards = [
-    { icon: Users, label: "Students", value: stats.studentCount, color: "bg-emerald-700" },
-    { icon: ClipboardList, label: "Activities", value: stats.activityCount, color: "bg-emerald-800" },
-    { icon: TrendingUp, label: "Average", value: formatAvg(stats.overallAverage), color: "bg-amber-600" },
-    { icon: CalendarCheck, label: "Attendance Sessions", value: stats.attendanceSessions, color: "bg-teal-700" },
+    { icon: Users, label: "Students", value: stats.totalStudents, color: "bg-emerald-700" },
+    { icon: ClipboardList, label: "Activities", value: stats.totalActivities, color: "bg-emerald-800" },
+    { icon: TrendingUp, label: "Average", value: formatAvg(stats.classAverage), color: "bg-amber-600" },
+    { icon: CalendarCheck, label: "Attendance Sessions", value: stats.totalAttendanceSessions, color: "bg-teal-700" },
   ];
-
-  const handleAddStudents = (students: Student[]) => {
-    students.forEach(s => addStudent(s));
-  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -170,6 +220,13 @@ export function ClassDetailDashboard() {
         >
           <UserCheck size={16} />
           Attendance
+        </button>
+        <button
+          onClick={() => navigate(`/dashboard/classes/${cls.id}/students`)}
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-700 border-2 border-stone-900 text-sm font-semibold text-white shadow-[4px_4px_0_0_#1c1917] transition-all duration-200 hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[2px_2px_0_0_#1c1917] hover:bg-emerald-800 active:translate-x-1 active:translate-y-1 active:shadow-none"
+        >
+          <Users size={16} />
+          Students
         </button>
         <button
           onClick={() => setShowStudentModal(true)}
@@ -226,7 +283,7 @@ export function ClassDetailDashboard() {
               </tr>
             </thead>
             <tbody>
-              {ranked.slice(0, 10).map((item, idx) => (
+              {ranked.slice(0, 10).map((item: any, idx: number) => (
                 <tr key={item.student.id} className="border-b border-stone-200 hover:bg-emerald-700/5 transition-colors">
                   <td className="px-4 py-2">
                     <span className={`inline-flex items-center justify-center w-6 h-6 border-2 border-stone-900 text-xs font-bold ${
@@ -236,7 +293,7 @@ export function ClassDetailDashboard() {
                     </span>
                   </td>
                   <td className="px-4 py-2 font-semibold text-stone-900">
-                    {item.student.firstName} {item.student.lastName}
+                    {item.student.firstName}{item.student.lastName ? ` ${item.student.lastName}` : ''}
                   </td>
                   <td className="px-4 py-2 text-stone-600 font-mono text-xs">
                     {item.student.studentCode}

@@ -1,12 +1,6 @@
 import { useParams, useNavigate } from "react-router";
-import { useState } from "react";
-import {
-  classes,
-  getStudentsByClass,
-  attendanceSessions,
-  attendanceRecords,
-} from "../../data/mockData";
-import type { AttendanceStatus } from "../../data/mockData";
+import { useState, useEffect } from "react";
+import type { AttendanceStatus } from "../../types/api";
 import {
   ArrowLeft,
   Table2,
@@ -17,8 +11,19 @@ import {
   Clock,
   ChevronLeft,
   ChevronRight,
+  Loader2,
 } from "lucide-react";
 import { SwipeCard } from "../../components/ui/SwipeCard";
+import { getClassById } from "../../services/class.service";
+import { getStudentsByClassId } from "../../services/student.service";
+import {
+  getAttendanceSessions,
+  getAttendanceRecords,
+  createAttendanceSession,
+  bulkUpdateAttendanceRecords,
+} from "../../services/attendance.service";
+import { ApiError } from "../../lib/api";
+import type { ApiClass, ApiStudent, ApiAttendanceSession, ApiAttendanceRecord } from "../../types/api";
 
 const statusConfig: Record<AttendanceStatus, { color: string; bg: string; label: string }> = {
   present: { color: "text-emerald-700", bg: "bg-emerald-100", label: "Present" },
@@ -34,31 +39,76 @@ export function AttendancePage() {
   const [selectedSessionIdx, setSelectedSessionIdx] = useState(0);
   const [swipeStatuses, setSwipeStatuses] = useState<Record<string, AttendanceStatus>>({});
 
-  const cls = classes.find((c) => c.id === id);
-  const classStudents = id ? getStudentsByClass(id) : [];
-  const classSessions = id
-    ? attendanceSessions.filter((s) => s.classId === id).sort((a, b) => b.sessionDate.localeCompare(a.sessionDate))
-    : [];
+  const [cls, setCls] = useState<ApiClass | null>(null);
+  const [students, setStudents] = useState<ApiStudent[]>([]);
+  const [sessions, setSessions] = useState<ApiAttendanceSession[]>([]);
+  const [records, setRecords] = useState<ApiAttendanceRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [creatingSession, setCreatingSession] = useState(false);
 
-  if (!cls) {
-    return (
-      <div className="flex flex-col items-center justify-center h-64">
-        <p className="text-lg font-bold text-stone-900">Class not found</p>
-        <button onClick={() => navigate("/dashboard/classes")} className="mt-4 text-emerald-700 font-bold underline">
-          Back to classes
-        </button>
-      </div>
-    );
+  useEffect(() => {
+    if (!id) return;
+    loadData(id);
+  }, [id]);
+
+  async function loadData(classId: string) {
+    try {
+      setLoading(true);
+      setError(null);
+      const [classData, classStudents, classSessions] = await Promise.all([
+        getClassById(classId),
+        getStudentsByClassId(classId),
+        getAttendanceSessions(classId),
+      ]);
+      setCls(classData);
+      setStudents(classStudents);
+      setSessions(classSessions.sort((a, b) => b.sessionDate.localeCompare(a.sessionDate)));
+      if (classSessions.length > 0) {
+        const sessionRecords = await getAttendanceRecords(classId, classSessions[0].sessionDate);
+        setRecords(sessionRecords);
+      }
+    } catch (err) {
+      if (err instanceof ApiError) setError(err.message);
+      else setError("Failed to load attendance data");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  const currentSession = classSessions[selectedSessionIdx];
-  const sessionRecords = currentSession
-    ? attendanceRecords.filter((r) => r.sessionId === currentSession.id)
-    : [];
+  useEffect(() => {
+    if (!id || sessions.length === 0) return;
+    const session = sessions[selectedSessionIdx];
+    if (!session) return;
+    getAttendanceRecords(id, session.sessionDate).then(setRecords).catch(console.error);
+  }, [selectedSessionIdx, sessions, id]);
 
-  const getStatus = (studentId: string): AttendanceStatus | null => {
-    const record = sessionRecords.find((r) => r.studentId === studentId);
-    return record ? record.status : null;
+  const handleCreateSession = async () => {
+    if (!id) return;
+    setCreatingSession(true);
+    try {
+      const today = new Date().toISOString().split("T")[0];
+      const session = await createAttendanceSession(id, today);
+      setSessions((prev) => [session, ...prev].sort((a, b) => b.sessionDate.localeCompare(a.sessionDate)));
+      setSelectedSessionIdx(0);
+      setRecords([]);
+    } catch (err) {
+      console.error("Failed to create session", err);
+    } finally {
+      setCreatingSession(false);
+    }
+  };
+
+  const handleStatusChange = async (studentId: string, status: AttendanceStatus) => {
+    if (!id || !currentSession) return;
+    setSwipeStatuses((prev) => ({ ...prev, [studentId]: status }));
+    try {
+      await bulkUpdateAttendanceRecords(currentSession.id, [{ studentId, status }]);
+      const updated = await getAttendanceRecords(id, currentSession.sessionDate);
+      setRecords(updated);
+    } catch (err) {
+      console.error("Failed to update attendance", err);
+    }
   };
 
   const handleSwipe = (direction: string, studentId: string) => {
@@ -67,15 +117,43 @@ export function AttendancePage() {
     else if (direction === "left") status = "absent";
     else if (direction === "up") status = "late";
     else return;
-
-    setSwipeStatuses((prev) => ({ ...prev, [studentId]: status }));
+    handleStatusChange(studentId, status);
   };
 
   const handleButtonStatus = (studentId: string, status: AttendanceStatus) => {
-    setSwipeStatuses((prev) => ({ ...prev, [studentId]: status }));
+    handleStatusChange(studentId, status);
   };
 
-  const remainingStudents = classStudents.filter((s) => !swipeStatuses[s.id]);
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
+      </div>
+    );
+  }
+
+  if (error || !cls) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64">
+        <p className="text-lg font-bold text-stone-900">{error || "Class not found"}</p>
+        <button onClick={() => navigate("/dashboard/classes")} className="mt-4 text-emerald-700 font-bold underline">
+          Back to classes
+        </button>
+      </div>
+    );
+  }
+
+  const currentSession = sessions[selectedSessionIdx];
+  const sessionRecords = currentSession
+    ? records.filter((r) => r.sessionId === currentSession.id)
+    : [];
+
+  const getStatus = (studentId: string): AttendanceStatus | null => {
+    const record = sessionRecords.find((r) => r.studentId === studentId);
+    return record ? record.status : null;
+  };
+
+  const remainingStudents = students.filter((s) => !getStatus(s.id));
   const currentSwipeStudent = remainingStudents[0];
 
   return (
@@ -125,8 +203,8 @@ export function AttendancePage() {
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-3">
               <button
-                onClick={() => setSelectedSessionIdx((p) => Math.min(p + 1, classSessions.length - 1))}
-                disabled={selectedSessionIdx >= classSessions.length - 1}
+                onClick={() => setSelectedSessionIdx((p) => Math.min(p + 1, sessions.length - 1))}
+                disabled={selectedSessionIdx >= sessions.length - 1}
                 className="p-1.5 border-2 border-stone-900 bg-white shadow-[2px_2px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <ChevronLeft size={16} className="text-stone-900" />
@@ -146,9 +224,13 @@ export function AttendancePage() {
               </button>
             </div>
 
-            <button className="flex items-center gap-2 px-4 py-2 bg-emerald-700 border-2 border-stone-900 text-sm font-semibold text-white shadow-[4px_4px_0_0_#1c1917] transition-all duration-200 hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[2px_2px_0_0_#1c1917] hover:bg-emerald-800 active:translate-x-1 active:translate-y-1 active:shadow-none">
+            <button
+              onClick={handleCreateSession}
+              disabled={creatingSession}
+              className="flex items-center gap-2 px-4 py-2 bg-emerald-700 border-2 border-stone-900 text-sm font-semibold text-white shadow-[4px_4px_0_0_#1c1917] transition-all duration-200 hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[2px_2px_0_0_#1c1917] hover:bg-emerald-800 active:translate-x-1 active:translate-y-1 active:shadow-none disabled:opacity-50"
+            >
               <CalendarPlus size={16} />
-              New Session
+              {creatingSession ? "Creating..." : "New Session"}
             </button>
           </div>
 
@@ -172,14 +254,14 @@ export function AttendancePage() {
                 </tr>
               </thead>
               <tbody>
-                {classStudents.map((student, idx) => {
+                {students.map((student, idx) => {
                   const status = getStatus(student.id);
                   const cfg = status ? statusConfig[status] : null;
                   return (
                     <tr key={student.id} className="border-b border-stone-200 hover:bg-emerald-700/5 transition-colors">
                       <td className="px-4 py-2 text-stone-600 font-mono text-xs sticky left-0 bg-white">{idx + 1}</td>
                       <td className="px-4 py-2 font-semibold text-stone-900">
-                        {student.firstName} {student.lastName}
+                        {student.firstName}{student.lastName ? ` ${student.lastName}` : ''}
                       </td>
                       <td className="px-4 py-2 text-stone-600 font-mono text-xs">{student.studentCode}</td>
                       <td className="px-4 py-2 text-center">
@@ -207,8 +289,8 @@ export function AttendancePage() {
         <div className="flex flex-col items-center gap-4">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setSelectedSessionIdx((p) => Math.min(p + 1, classSessions.length - 1))}
-              disabled={selectedSessionIdx >= classSessions.length - 1}
+              onClick={() => setSelectedSessionIdx((p) => Math.min(p + 1, sessions.length - 1))}
+              disabled={selectedSessionIdx >= sessions.length - 1}
               className="p-1.5 border-2 border-stone-900 bg-white shadow-[2px_2px_0_0_#1c1917] hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[1px_1px_0_0_#1c1917] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all disabled:opacity-50"
             >
               <ChevronLeft size={16} className="text-stone-900" />
@@ -229,7 +311,7 @@ export function AttendancePage() {
           </div>
 
           <p className="text-xs text-stone-600 font-semibold">
-            {remainingStudents.length} of {classStudents.length} students remaining
+            {remainingStudents.length} of {students.length} students remaining
           </p>
 
           <div className="flex gap-6 text-xs font-bold">
@@ -252,11 +334,11 @@ export function AttendancePage() {
               >
                 <div className="w-20 h-20 bg-emerald-700 border-2 border-stone-900 flex items-center justify-center mb-4">
                   <span className="text-2xl font-bold text-white">
-                    {currentSwipeStudent.firstName[0]}{currentSwipeStudent.lastName[0]}
+                    {currentSwipeStudent.firstName ? currentSwipeStudent.firstName[0] : ''}{currentSwipeStudent.lastName ? currentSwipeStudent.lastName[0] : ''}
                   </span>
                 </div>
                 <h3 className="text-lg font-bold text-stone-900 text-center">
-                  {currentSwipeStudent.firstName} {currentSwipeStudent.lastName}
+                  {currentSwipeStudent.firstName}{currentSwipeStudent.lastName ? ` ${currentSwipeStudent.lastName}` : ''}
                 </h3>
                 <p className="text-xs text-stone-600 font-mono mt-1">{currentSwipeStudent.studentCode}</p>
                 <div className="mt-6 flex flex-col items-center gap-1">
@@ -302,13 +384,13 @@ export function AttendancePage() {
             <div className="w-full max-w-md bg-white border-2 border-stone-900 shadow-[4px_4px_0_0_#1c1917] p-4">
               <h4 className="text-xs font-bold text-stone-900 uppercase mb-3">Marked Students</h4>
               <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
-                {classStudents
+                {students
                   .filter((s) => swipeStatuses[s.id])
                   .map((s) => {
                     const cfg = statusConfig[swipeStatuses[s.id]];
                     return (
                       <div key={s.id} className="flex items-center justify-between py-1 border-b border-stone-100 last:border-0">
-                        <span className="text-xs font-semibold text-stone-900">{s.firstName} {s.lastName}</span>
+                        <span className="text-xs font-semibold text-stone-900">{s.firstName}{s.lastName ? ` ${s.lastName}` : ''}</span>
                         <span className={`text-[10px] font-bold px-2 py-0.5 ${cfg.bg} ${cfg.color} border border-stone-900`}>
                           {cfg.label}
                         </span>
