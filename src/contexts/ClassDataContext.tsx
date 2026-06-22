@@ -1,21 +1,24 @@
-import { createContext, useContext, useState, useCallback, useEffect } from "react";
-import { type Activity, type Score, type Student, type Class } from "../data/mockData";
+import { createContext, useContext, useState, useCallback } from "react";
+import type { ApiClass, ApiStudent, ApiActivity, ApiScore } from "../types/api";
 
 interface ClassDataContextType {
-  classData: Class | null;
-  students: Student[];
-  activities: Activity[];
-  scores: Score[];
-  setClassData: (data: Class) => void;
-  setStudents: (students: Student[]) => void;
-  setActivities: (activities: Activity[]) => void;
-  setScores: (scores: Score[]) => void;
-  addActivity: (activity: Activity) => void;
-  updateActivity: (activity: Activity) => void;
+  classData: ApiClass | null;
+  students: ApiStudent[];
+  activities: ApiActivity[];
+  scores: ApiScore[];
+  loading: boolean;
+  error: string | null;
+  setClassData: (data: ApiClass) => void;
+  setStudents: (students: ApiStudent[]) => void;
+  setActivities: (activities: ApiActivity[]) => void;
+  setScores: (scores: ApiScore[]) => void;
+  addActivity: (activity: ApiActivity) => void;
+  updateActivity: (activity: ApiActivity) => void;
   toggleGroupCollapse: (groupId: string) => void;
-  updateScore: (score: Score) => void;
-  addStudent: (student: Student) => void;
-  loadClassData: (cls: Class, allStudents: Student[], allActivities: Activity[], allScores: Score[]) => void;
+  updateScore: (score: ApiScore) => void;
+  addStudent: (student: ApiStudent) => void;
+  setLoading: (loading: boolean) => void;
+  setError: (error: string | null) => void;
 }
 
 const ClassDataContext = createContext<ClassDataContextType | null>(null);
@@ -29,15 +32,18 @@ export function useClassData() {
 }
 
 export function ClassDataProvider({ children }: { children: React.ReactNode }) {
-  const [classData, setClassData] = useState<Class | null>(null);
-  const [students, setStudents] = useState<Student[]>([]);
-  const [activities, setActivities] = useState<Activity[]>([]);
-  const [scores, setScores] = useState<Score[]>([]);
-  const addActivity = useCallback((activity: Activity) => {
+  const [classData, setClassData] = useState<ApiClass | null>(null);
+  const [students, setStudents] = useState<ApiStudent[]>([]);
+  const [activities, setActivities] = useState<ApiActivity[]>([]);
+  const [scores, setScores] = useState<ApiScore[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const addActivity = useCallback((activity: ApiActivity) => {
     setActivities(prev => [...prev, activity].sort((a, b) => a.sortOrder - b.sortOrder));
   }, []);
 
-  const updateActivity = useCallback((updatedActivity: Activity) => {
+  const updateActivity = useCallback((updatedActivity: ApiActivity) => {
     setActivities(prev => prev.map(a => a.id === updatedActivity.id ? updatedActivity : a));
   }, []);
 
@@ -50,10 +56,10 @@ export function ClassDataProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const updateScore = useCallback((updatedScore: Score) => {
+  const updateScore = useCallback((updatedScore: ApiScore) => {
     setScores(prev => {
       const existing = prev.findIndex(s => s.activityId === updatedScore.activityId && s.studentId === updatedScore.studentId);
-      let newScores: Score[];
+      let newScores: ApiScore[];
       if (existing >= 0) {
         newScores = [...prev];
         newScores[existing] = updatedScore;
@@ -64,40 +70,9 @@ export function ClassDataProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const addStudent = useCallback((student: Student) => {
+  const addStudent = useCallback((student: ApiStudent) => {
     setStudents(prev => [...prev, student]);
   }, []);
-
-  const loadClassData = useCallback((cls: Class, allStudents: Student[], allActivities: Activity[], allScores: Score[]) => {
-    setClassData(cls);
-    setStudents(allStudents.filter(s => s.classId === cls.id));
-    setActivities(allActivities.filter(a => a.classId === cls.id));
-    setScores(allScores.filter(s => s.activityId && allActivities.find(a => a.id === s.activityId && a.classId === cls.id)));
-  }, []);
-
-  // Auto-save scores to localStorage whenever they change
-  useEffect(() => {
-    if (classData && scores.length > 0) {
-      const key = `saju-scores-${classData.id}`;
-      localStorage.setItem(key, JSON.stringify(scores));
-    }
-  }, [scores, classData]);
-
-  // Auto-save activities to localStorage
-  useEffect(() => {
-    if (classData && activities.length > 0) {
-      const key = `saju-activities-${classData.id}`;
-      localStorage.setItem(key, JSON.stringify(activities));
-    }
-  }, [activities, classData]);
-
-  // Auto-save students to localStorage
-  useEffect(() => {
-    if (classData && students.length > 0) {
-      const key = `saju-students-${classData.id}`;
-      localStorage.setItem(key, JSON.stringify(students));
-    }
-  }, [students, classData]);
 
   return (
     <ClassDataContext.Provider
@@ -106,6 +81,8 @@ export function ClassDataProvider({ children }: { children: React.ReactNode }) {
         students,
         activities,
         scores,
+        loading,
+        error,
         setClassData,
         setStudents,
         setActivities,
@@ -115,7 +92,8 @@ export function ClassDataProvider({ children }: { children: React.ReactNode }) {
         toggleGroupCollapse,
         updateScore,
         addStudent,
-        loadClassData,
+        setLoading,
+        setError,
       }}
     >
       {children}
