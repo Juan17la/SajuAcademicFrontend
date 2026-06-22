@@ -13,26 +13,38 @@ import { ClassDetailDashboard } from "./pages/dashboard/ClassDetailDashboard";
 import { ScoresPage } from "./pages/dashboard/ScoresPage";
 import { AttendancePage } from "./pages/dashboard/AttendancePage";
 import { RankingPage } from "./pages/dashboard/RankingPage";
+import { StudentsPage } from "./pages/dashboard/StudentsPage";
+import { ProtectedRoute } from "./routes/ProtectedRoute";
+import { PublicRoute } from "./routes/PublicRoute";
 
 const router = createBrowserRouter([
 
     {
         path : "/auth/",
-        element : <AuthLayout/>,
+        element : <PublicRoute />,
         children : [
             {
-                path : "sign-in",
-                element : <SignIn/>
-            },
-            {
-                path : "sign-up",
-                element : <SignUp/>
+                element : <AuthLayout />,
+                children : [
+                    {
+                        path : "sign-in",
+                        element : <SignIn />
+                    },
+                    {
+                        path : "sign-up",
+                        element : <SignUp />
+                    }
+                ]
             }
         ]
     },
     {
         path : "/dashboard/",
-        element : <DashboardLayout/>,
+        element : (
+            <ProtectedRoute>
+                <DashboardLayout />
+            </ProtectedRoute>
+        ),
         children : [
             {
                 index : true,
@@ -40,33 +52,37 @@ const router = createBrowserRouter([
             },
             {
                 path : "classes",
-                element : <ClassesDashboard/>
+                element : <ClassesDashboard />
             },
             {
                 path : "classes/:id",
-                element : <ClassDetailDashboard/>
+                element : <ClassDetailDashboard />
             },
             {
                 path : "classes/:id/scores",
-                element : <ScoresPage/>
+                element : <ScoresPage />
             },
             {
                 path : "classes/:id/attendance",
-                element : <AttendancePage/>
+                element : <AttendancePage />
+            },
+            {
+                path : "classes/:id/students",
+                element : <StudentsPage />
             },
             {
                 path : "ranking",
-                element : <RankingPage/>
+                element : <RankingPage />
             }
         ]
     },
     {
         path : "/",
-        element : <ErrorLayout/>,
+        element : <ErrorLayout />,
         children : [
             {
                 path : "*",
-                element : <Error404/>
+                element : <Error404 />
             }
         ]
     }
