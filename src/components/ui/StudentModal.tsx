@@ -1,71 +1,30 @@
 import { useState } from "react";
 import { X, UserPlus } from "lucide-react";
-import type { Student } from "../../data/mockData";
 
 interface StudentModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAdd: (students: Student[]) => void;
+  onAdd: (names: string) => void | Promise<void>;
   classId: string;
 }
 
-export function StudentModal({ isOpen, onClose, onAdd, classId }: StudentModalProps) {
+export function StudentModal({ isOpen, onClose, onAdd, classId: _classId }: StudentModalProps) {
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const parseStudents = (raw: string): Student[] => {
-    const lines = raw.split("\n").map(l => l.trim()).filter(Boolean);
-    const students: Student[] = [];
-    let codeCounter = 1;
-
-    for (const line of lines) {
-      // Support: "firstName lastName", "firstName lastName code", "firstName, lastName", "firstName, lastName, code"
-      const parts = line.split(/[\s,]+/).filter(Boolean);
-      if (parts.length < 2) {
-        throw new Error(`Invalid line: "${line}". Need at least first and last name.`);
-      }
-
-      let firstName = parts[0];
-      let lastName = parts[1];
-      let code = "";
-
-      if (parts.length >= 3) {
-        // Check if last part looks like a code (numeric or alphanumeric, usually short)
-        const last = parts[parts.length - 1];
-        // If last part is different from first two and looks like a code
-        if (last !== firstName && last !== lastName && (last.length <= 6 || /^[A-Z0-9]+$/i.test(last))) {
-          code = last;
-          firstName = parts.slice(0, parts.length - 2).join(" ");
-          lastName = parts[parts.length - 2];
-        }
-      }
-
-      if (!code) {
-        code = `STU${String(codeCounter).padStart(3, "0")}`;
-        codeCounter++;
-      }
-
-      students.push({
-        id: `s-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        classId,
-        studentCode: code,
-        firstName,
-        lastName,
-        isActive: true,
-      });
-    }
-
-    return students;
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    
+    if (!input.trim()) {
+      setError("Please enter at least one student name");
+      return;
+    }
+
     try {
-      const students = parseStudents(input);
-      onAdd(students);
+      onAdd(input);
       setInput("");
       onClose();
     } catch (err) {
@@ -89,16 +48,19 @@ export function StudentModal({ isOpen, onClose, onAdd, classId }: StudentModalPr
         <form onSubmit={handleSubmit} className="p-4 flex flex-col gap-4">
           <div>
             <label className="block text-xs font-bold text-stone-900 uppercase mb-1">
-              Student List
+              Student Names
             </label>
             <p className="text-[11px] text-stone-600 mb-2">
-              One student per line. Format: <code className="bg-stone-100 px-1 py-0.5 text-[10px]">firstName lastName</code> or <code className="bg-stone-100 px-1 py-0.5 text-[10px]">firstName lastName code</code>
+              One student per line. Last name is optional.{" "}
+              <code className="bg-stone-100 px-1 py-0.5 text-[10px]">FirstName</code>{" "}
+              or{" "}
+              <code className="bg-stone-100 px-1 py-0.5 text-[10px]">FirstName LastName</code>
             </p>
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
               className="w-full h-48 px-3 py-2 border-2 border-stone-900 text-sm font-semibold text-stone-900 focus:outline-none focus:border-emerald-700 resize-none font-mono"
-              placeholder={`John Doe\nJane Smith STU001\nCarlos Rodriguez\nAna Martinez AM002`}
+              placeholder={`Jose\nJuan\nSara\nCamilo\nAlan\nMaria Fernanda Lopez`}
               autoFocus
             />
           </div>

@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { X } from "lucide-react";
-import type { Class } from "../../data/mockData";
+import { createClass } from "../../services/class.service";
+import { ApiError } from "../../lib/api";
+import type { ApiClass } from "../../types/api";
 
 interface ClassModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreate: (cls: Class) => void;
+  onCreate: (cls: ApiClass) => void;
 }
 
 export function ClassModal({ isOpen, onClose, onCreate }: ClassModalProps) {
@@ -15,34 +17,44 @@ export function ClassModal({ isOpen, onClose, onCreate }: ClassModalProps) {
   const [minScore, setMinScore] = useState(0);
   const [maxScore, setMaxScore] = useState(100);
   const [passingScore, setPassingScore] = useState(70);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
 
-    const cls: Class = {
-      id: `c-${Date.now()}`,
-      userId: "u1",
-      name: name.trim(),
-      scoreType,
-      calculationMode,
-      minScore: scoreType === "percentage" ? 0 : minScore,
-      maxScore: scoreType === "percentage" ? 100 : maxScore,
-      passingScore: scoreType === "percentage" ? passingScore : passingScore,
-      studentCount: 0,
-      activityCount: 0,
-      createdAt: new Date().toISOString().split("T")[0],
-    };
+    setLoading(true);
+    setError(null);
 
-    onCreate(cls);
-    setName("");
-    setScoreType("percentage");
-    setCalculationMode("average");
-    setMinScore(0);
-    setMaxScore(100);
-    setPassingScore(70);
+    try {
+      const cls = await createClass({
+        name: name.trim(),
+        scoreType,
+        calculationMode,
+        minScore: scoreType === "percentage" ? 0 : minScore,
+        maxScore: scoreType === "percentage" ? 100 : maxScore,
+        passingScore: scoreType === "percentage" ? passingScore : passingScore,
+      });
+
+      onCreate(cls);
+      setName("");
+      setScoreType("percentage");
+      setCalculationMode("average");
+      setMinScore(0);
+      setMaxScore(100);
+      setPassingScore(70);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Failed to create class");
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -56,6 +68,12 @@ export function ClassModal({ isOpen, onClose, onCreate }: ClassModalProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="p-4 flex flex-col gap-4">
+          {error && (
+            <div className="bg-red-50 border-2 border-red-700 px-3 py-2 text-xs font-semibold text-red-700">
+              {error}
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-bold text-stone-900 uppercase mb-1">Class Name</label>
             <input
@@ -65,6 +83,7 @@ export function ClassModal({ isOpen, onClose, onCreate }: ClassModalProps) {
               className="w-full px-3 py-2 border-2 border-stone-900 text-sm font-semibold text-stone-900 focus:outline-none focus:border-emerald-700"
               placeholder="e.g., Calculus III"
               autoFocus
+              disabled={loading}
             />
           </div>
 
@@ -86,6 +105,7 @@ export function ClassModal({ isOpen, onClose, onCreate }: ClassModalProps) {
                   }
                 }}
                 className="w-full px-3 py-2 border-2 border-stone-900 text-sm font-semibold text-stone-900 focus:outline-none focus:border-emerald-700"
+                disabled={loading}
               >
                 <option value="percentage">Percentage</option>
                 <option value="numeric">Numeric</option>
@@ -97,6 +117,7 @@ export function ClassModal({ isOpen, onClose, onCreate }: ClassModalProps) {
                 value={calculationMode}
                 onChange={(e) => setCalculationMode(e.target.value as "average" | "accumulative")}
                 className="w-full px-3 py-2 border-2 border-stone-900 text-sm font-semibold text-stone-900 focus:outline-none focus:border-emerald-700"
+                disabled={loading}
               >
                 <option value="average">Average</option>
                 <option value="accumulative">Accumulative</option>
@@ -113,6 +134,7 @@ export function ClassModal({ isOpen, onClose, onCreate }: ClassModalProps) {
                   value={minScore}
                   onChange={(e) => setMinScore(Number(e.target.value))}
                   className="w-full px-3 py-2 border-2 border-stone-900 text-sm font-semibold text-stone-900 focus:outline-none focus:border-emerald-700"
+                  disabled={loading}
                 />
               </div>
               <div>
@@ -122,6 +144,7 @@ export function ClassModal({ isOpen, onClose, onCreate }: ClassModalProps) {
                   value={maxScore}
                   onChange={(e) => setMaxScore(Number(e.target.value))}
                   className="w-full px-3 py-2 border-2 border-stone-900 text-sm font-semibold text-stone-900 focus:outline-none focus:border-emerald-700"
+                  disabled={loading}
                 />
               </div>
             </div>
@@ -136,6 +159,7 @@ export function ClassModal({ isOpen, onClose, onCreate }: ClassModalProps) {
               value={passingScore}
               onChange={(e) => setPassingScore(Number(e.target.value))}
               className="w-full px-3 py-2 border-2 border-stone-900 text-sm font-semibold text-stone-900 focus:outline-none focus:border-emerald-700"
+              disabled={loading}
             />
           </div>
 
@@ -144,14 +168,16 @@ export function ClassModal({ isOpen, onClose, onCreate }: ClassModalProps) {
               type="button"
               onClick={onClose}
               className="px-4 py-2 border-2 border-stone-900 text-sm font-semibold text-stone-900 hover:bg-stone-100 transition-colors"
+              disabled={loading}
             >
               Cancel
             </button>
             <button
               type="submit"
               className="px-4 py-2 bg-emerald-700 border-2 border-stone-900 text-sm font-semibold text-white shadow-[4px_4px_0_0_#1c1917] transition-all duration-200 hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[2px_2px_0_0_#1c1917] active:translate-x-1 active:translate-y-1 active:shadow-none"
+              disabled={loading}
             >
-              Create
+              {loading ? "Creating..." : "Create"}
             </button>
           </div>
         </form>

@@ -1,14 +1,14 @@
 import { useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router";
 import { HelpCircle, Info, Settings, LogOut, ChevronDown, User } from "lucide-react";
-import { currentUser } from "../../data/mockData";
+import { getUser } from "../../lib/auth";
+import { logout } from "../../services/auth.service";
 
 export function UserMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
 
-  const initials = `${currentUser.firstName[0]}${currentUser.lastName[0]}`;
+  const user = getUser();
+  const initials = user ? `${user.firstName[0]}${user.lastName[0]}` : "?";
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -37,10 +37,10 @@ export function UserMenu() {
         </div>
         <div className="hidden sm:flex flex-col items-start">
           <span className="text-xs font-bold text-stone-900 leading-tight">
-            {currentUser.firstName} {currentUser.lastName}
+            {user ? `${user.firstName} ${user.lastName}` : "Guest"}
           </span>
           <span className="text-[10px] text-stone-600 leading-tight">
-            {currentUser.email}
+            {user?.email ?? ""}
           </span>
         </div>
         <ChevronDown size={16} className={`text-stone-900 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} />
@@ -55,10 +55,10 @@ export function UserMenu() {
               </div>
               <div className="flex flex-col">
                 <span className="text-sm font-bold text-stone-900">
-                  {currentUser.firstName} {currentUser.lastName}
+                  {user ? `${user.firstName} ${user.lastName}` : "Guest"}
                 </span>
                 <span className="text-xs text-stone-600">
-                  {currentUser.email}
+                  {user?.email ?? ""}
                 </span>
               </div>
             </div>
@@ -79,7 +79,7 @@ export function UserMenu() {
 
           <div className="border-t-2 border-stone-900 py-1">
             <button
-              onClick={() => { setIsOpen(false); navigate("/auth/sign-in"); }}
+              onClick={() => { setIsOpen(false); logout(); }}
               className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 transition-colors"
             >
               <LogOut size={16} />
