@@ -1,10 +1,10 @@
-import type { Activity, Student } from "../../../data/mockData";
+import type { ApiActivity, ApiStudent } from "../../../types/api";
 
 /**
  * Calculate the number of visible columns in the table
  * Accounts for group expansion/collapse
  */
-export function calculateVisibleColumns(topLevelActivities: Activity[]): number {
+export function calculateVisibleColumns(topLevelActivities: ApiActivity[]): number {
   let count = 0;
   topLevelActivities.forEach(activity => {
     if (activity.isGroup && !activity.isCollapsed) {
@@ -18,7 +18,7 @@ export function calculateVisibleColumns(topLevelActivities: Activity[]): number 
   return count;
 }
 
-function getGroupChildrenFromList(activities: Activity[], groupId: string): Activity[] {
+function getGroupChildrenFromList(activities: ApiActivity[], groupId: string): ApiActivity[] {
   return activities.filter(a => a.parentId === groupId).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
@@ -30,11 +30,11 @@ export interface TableColumn {
   id: string;
   name: string;
   type: "group" | "standalone" | "group-child";
-  activity: Activity;
+  activity: ApiActivity;
   parentId?: string;
 }
 
-export function getTableColumns(topLevelActivities: Activity[], allActivities: Activity[]): TableColumn[] {
+export function getTableColumns(topLevelActivities: ApiActivity[], allActivities: ApiActivity[]): TableColumn[] {
   const columns: TableColumn[] = [];
 
   topLevelActivities.forEach(activity => {
@@ -75,9 +75,9 @@ export function getTableColumns(topLevelActivities: Activity[], allActivities: A
  * Filter activities by type for the table view
  */
 export function filterActivitiesByType(
-  activities: Activity[],
+  activities: ApiActivity[],
   type: string | null
-): Activity[] {
+): ApiActivity[] {
   if (!type) return activities;
   return activities.filter(a => a.activityType === type || a.isGroup);
 }
@@ -86,11 +86,11 @@ export function filterActivitiesByType(
  * Sort students by a specific column score
  */
 export function sortStudentsByScore(
-  students: Student[],
+  students: ApiStudent[],
   activityId: string,
   direction: "asc" | "desc",
   getScore: (activityId: string, studentId: string) => number
-): Student[] {
+): ApiStudent[] {
   return [...students].sort((a, b) => {
     const scoreA = getScore(activityId, a.id);
     const scoreB = getScore(activityId, b.id);
@@ -102,10 +102,10 @@ export function sortStudentsByScore(
  * Sort students by final grade
  */
 export function sortStudentsByFinalGrade(
-  students: Student[],
+  students: ApiStudent[],
   direction: "asc" | "desc",
   getFinalGrade: (studentId: string) => number
-): Student[] {
+): ApiStudent[] {
   return [...students].sort((a, b) => {
     const gradeA = getFinalGrade(a.id);
     const gradeB = getFinalGrade(b.id);
@@ -117,10 +117,10 @@ export function sortStudentsByFinalGrade(
  * Filter students by final grade threshold
  */
 export function filterStudentsByThreshold(
-  students: Student[],
+  students: ApiStudent[],
   threshold: number,
   getFinalGrade: (studentId: string) => number
-): Student[] {
+): ApiStudent[] {
   return students.filter(s => getFinalGrade(s.id) <= threshold);
 }
 
@@ -128,11 +128,11 @@ export function filterStudentsByThreshold(
  * Search students by name, code, score, or activity name
  */
 export function searchStudents(
-  students: Student[],
+  students: ApiStudent[],
   query: string,
-  activities: Activity[],
+  activities: ApiActivity[],
   getScore: (activityId: string, studentId: string) => number
-): Student[] {
+): ApiStudent[] {
   if (!query) return students;
   const searchLower = query.toLowerCase();
 

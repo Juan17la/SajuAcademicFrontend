@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Search, ArrowUpDown, ArrowUp, ArrowDown, Filter, X, Plus, ChevronDown } from "lucide-react";
-import { activityTypeLabels } from "../../../data/mockData";
-import type { Activity } from "../../../data/mockData";
+import { activityTypeLabels } from "../../../lib/calculations";
+import type { ApiActivity } from "../../../types/api";
 
 interface ScoresToolbarProps {
   searchQuery: string;
@@ -18,7 +18,7 @@ interface ScoresToolbarProps {
   onActivityTypeFilterChange: (type: string | null) => void;
   selectedColumnIds: string[];
   onSelectedColumnIdsChange: (ids: string[]) => void;
-  allActivities: Activity[];
+  allActivities: ApiActivity[];
   onReset: () => void;
   onAddActivity: () => void;
 }

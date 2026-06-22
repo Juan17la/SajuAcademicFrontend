@@ -1,9 +1,10 @@
 import { useRef, useState, useEffect } from "react";
-import type { Activity, ScoreType } from "../../../data/mockData";
-import { getScoreColor, formatScore, activityTypeLabels, activityTypeColors } from "../../../data/mockData";
+import { Trash2 } from "lucide-react";
+import type { ApiActivity, ScoreType } from "../../../types/api";
+import { getScoreColor, formatScore, activityTypeLabels, activityTypeColors } from "../../../lib/calculations";
 
 interface ScoreCellProps {
-  activity: Activity;
+  activity: ApiActivity;
   scoreType: ScoreType;
   score: number;
   isEditing: boolean;
@@ -123,17 +124,26 @@ export function ScoreCell({
   );
 }
 
-export function ScoreCellHeader({ activity, classCalculationMode }: { activity: Activity; classCalculationMode: import("../../../data/mockData").CalculationMode }) {
+export function ScoreCellHeader({ activity, classCalculationMode, onDelete }: { activity: ApiActivity; classCalculationMode: import("../../../types/api").CalculationMode; onDelete?: (id: string) => void }) {
   const showWeight = classCalculationMode === "accumulative";
   return (
-    <div className="flex flex-col items-center gap-1">
+    <div className="flex flex-col items-center gap-1 relative group/header">
+      {onDelete && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onDelete(activity.id); }}
+          className="absolute -top-1 -right-1 z-10 p-0.5 bg-white border border-red-700 text-red-700 opacity-0 group-hover/header:opacity-100 hover:bg-red-50 transition-all"
+          title="Delete activity"
+        >
+          <Trash2 size={10} />
+        </button>
+      )}
       <span className="text-xs font-bold text-stone-900 truncate max-w-[100px]">
         {activity.name}
       </span>
       <span className={`text-[9px] font-bold px-1.5 py-0.5 border uppercase ${activityTypeColors[activity.activityType]}`}>
         {activityTypeLabels[activity.activityType]}
       </span>
-      {showWeight && (
+      {showWeight && activity.weight !== null && (
         <span className="text-[9px] text-stone-600 font-semibold">
           {(activity.weight * 100).toFixed(0)}%
         </span>

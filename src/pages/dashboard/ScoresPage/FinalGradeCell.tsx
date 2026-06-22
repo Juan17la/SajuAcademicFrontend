@@ -1,5 +1,5 @@
-import type { ScoreType } from "../../../data/mockData";
-import { calculateFinalGrade, formatFinalGrade, getScoreColor, classes } from "../../../data/mockData";
+import type { ScoreType, CalculationMode } from "../../../types/api";
+import { calculateFinalGrade, formatFinalGrade, getScoreColor } from "../../../lib/calculations";
 import { useClassData } from "../../../contexts/ClassDataContext";
 
 interface FinalGradeCellProps {
@@ -9,10 +9,9 @@ interface FinalGradeCellProps {
 }
 
 export function FinalGradeCell({ studentId, classId, scoreType }: FinalGradeCellProps) {
-  const { scores } = useClassData();
-  const grade = calculateFinalGrade(studentId, classId, scores);
-  const cls = classes.find(c => c.id === classId);
-  const passingScore = cls?.passingScore ?? (scoreType === 'percentage' ? 70 : 6);
+  const { scores, activities, classData } = useClassData();
+  const grade = calculateFinalGrade(studentId, classId, scores, activities, classData?.calculationMode);
+  const passingScore = classData?.passingScore ?? (scoreType === 'percentage' ? 70 : 6);
   const isPassing = grade >= passingScore;
 
   return (
@@ -29,7 +28,7 @@ export function FinalGradeCell({ studentId, classId, scoreType }: FinalGradeCell
 
 interface FinalGradeHeaderProps {
   scoreType: ScoreType;
-  calculationMode: string;
+  calculationMode: CalculationMode;
 }
 
 export function FinalGradeHeader({ scoreType, calculationMode }: FinalGradeHeaderProps) {

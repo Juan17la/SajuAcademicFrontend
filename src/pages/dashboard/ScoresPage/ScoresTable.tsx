@@ -1,22 +1,23 @@
 import { useState, useEffect } from "react";
-import type { Student, ScoreType, CalculationMode, Activity } from "../../../data/mockData";
+import type { ApiStudent, ApiScore, ApiActivity, ScoreType, CalculationMode } from "../../../types/api";
 import {
   getScoreValue,
   calculateFinalGrade,
   getGroupChildren,
   getTopLevelActivities,
-  classes,
-} from "../../../data/mockData";
+  formatStudentNameLastFirst,
+} from "../../../lib/calculations";
 import { useClassData } from "../../../contexts/ClassDataContext";
 import { ScoreCell, ScoreCellHeader } from "./ScoreCell";
 import { FinalGradeCell, FinalGradeHeader } from "./FinalGradeCell";
 import { GroupHeader, GroupChildHeader } from "./GroupHeader";
+import { deleteActivity } from "../../../services/activity.service";
 
 interface ScoresTableProps {
   classId: string;
   scoreType: ScoreType;
   calculationMode: CalculationMode;
-  students: Student[];
+  students: ApiStudent[];
   searchQuery: string;
   sortColumn: string | null;
   sortDirection: "asc" | "desc";
@@ -39,7 +40,7 @@ export function ScoresTable({
   activityTypeFilter,
   selectedColumnIds,
 }: ScoresTableProps) {
-  const { activities, scores, toggleGroupCollapse, updateScore } = useClassData();
+  const { activities, scores, classData, toggleGroupCollapse, updateScore, setActivities } = useClassData();
   const [editingCell, setEditingCell] = useState<{ studentId: string; activityId: string } | null>(null);
 
   // Get top-level activities from context (with correct isCollapsed state)
@@ -47,7 +48,7 @@ export function ScoresTable({
 
   // Build visible columns list
   // Each entry is: { activity: Activity, type: "top" | "group-avg" | "group-child" }
-  const visibleColumns: Array<{ activity: Activity; type: "top" | "group-avg" | "group-child" }> = [];
+  const visibleColumns: Array<{ activity: ApiActivity; type: "top" | "group-avg" | "group-child" }> = [];
 
   topLevel.forEach((activity) => {
     const children = getGroupChildren(activity.id, activities);
@@ -113,7 +114,7 @@ export function ScoresTable({
   let filteredStudents = students.filter((s) => {
     if (!searchQuery) return true;
     const searchLower = searchQuery.toLowerCase();
-    const fullName = `${s.firstName} ${s.lastName}`.toLowerCase();
+    const fullName = `${s.firstName}${s.lastName ? ` ${s.lastName}` : ''}`.toLowerCase();
     const code = s.studentCode.toLowerCase();
 
     // Search by student name
@@ -121,7 +122,7 @@ export function ScoresTable({
 
     // Search by score value
     const scoreMatch = visibleColumns.some((col) => {
-      const score = getScoreValue(col.activity.id, s.id);
+      const score = getScoreValue(col.activity.id, s.id, scores, activities);
       return String(score).includes(searchQuery);
     });
 
@@ -131,7 +132,7 @@ export function ScoresTable({
   // Filter by final score threshold
   if (finalScoreThreshold !== null) {
     filteredStudents = filteredStudents.filter((s) => {
-      const grade = calculateFinalGrade(s.id, classId);
+      const grade = calculateFinalGrade(s.id, classId, scores, activities, classData?.calculationMode);
       return grade <= finalScoreThreshold;
     });
   }
@@ -141,8 +142,8 @@ export function ScoresTable({
     const activity = activities.find((a) => a.id === sortColumn);
     if (activity) {
       filteredStudents = [...filteredStudents].sort((a, b) => {
-        const scoreA = getScoreValue(activity.id, a.id);
-        const scoreB = getScoreValue(activity.id, b.id);
+        const scoreA = getScoreValue(activity.id, a.id, scores, activities);
+        const scoreB = getScoreValue(activity.id, b.id, scores, activities);
         return sortDirection === "asc" ? scoreA - scoreB : scoreB - scoreA;
       });
     }
@@ -151,8 +152,8 @@ export function ScoresTable({
   // Sort by final score
   if (finalScoreSort) {
     filteredStudents = [...filteredStudents].sort((a, b) => {
-      const gradeA = calculateFinalGrade(a.id, classId);
-      const gradeB = calculateFinalGrade(b.id, classId);
+      const gradeA = calculateFinalGrade(a.id, classId, scores, activities, classData?.calculationMode);
+      const gradeB = calculateFinalGrade(b.id, classId, scores, activities, classData?.calculationMode);
       return finalScoreSort === "asc" ? gradeA - gradeB : gradeB - gradeA;
     });
   }
@@ -162,7 +163,7 @@ export function ScoresTable({
   };
 
   const handleSave = (studentId: string, activityId: string, value: number) => {
-    const existingScore = scores.find((s) => s.activityId === activityId && s.studentId === studentId);
+    const existingScore = scores.find((s: ApiScore) => s.activityId === activityId && s.studentId === studentId);
     if (existingScore) {
       updateScore({ ...existingScore, valueNumeric: value });
     } else {
@@ -171,6 +172,9 @@ export function ScoresTable({
         activityId,
         studentId,
         valueNumeric: value,
+        scoredBy: '',
+        scoredAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       });
     }
     setEditingCell(null);
@@ -178,6 +182,18 @@ export function ScoresTable({
 
   const handleCancel = () => {
     setEditingCell(null);
+  };
+
+  const handleDeleteActivity = async (activityId: string) => {
+    const activity = activities.find(a => a.id === activityId);
+    const label = activity?.name || 'this activity';
+    if (!window.confirm(`Delete "${label}"? This action cannot be undone.`)) return;
+    try {
+      await deleteActivity(activityId);
+      setActivities(activities.filter(a => a.id !== activityId && a.parentId !== activityId));
+    } catch (err) {
+      console.error("Failed to delete activity", err);
+    }
   };
 
   // Keyboard navigation
@@ -314,13 +330,14 @@ export function ScoresTable({
                     isCollapsed={!isExpanded}
                     onToggle={() => toggleGroupCollapse(activity.id)}
                     colSpan={span}
+                    onDelete={handleDeleteActivity}
                   />
                 );
               }
 
               return (
                 <th key={activity.id} className="px-3 py-2 border-b-2 border-stone-900 bg-stone-100 min-w-[100px]">
-                  <ScoreCellHeader activity={activity} classCalculationMode={calculationMode} />
+                  <ScoreCellHeader activity={activity} classCalculationMode={calculationMode} onDelete={handleDeleteActivity} />
                 </th>
               );
             })}
@@ -373,7 +390,7 @@ export function ScoresTable({
                         <span className="text-[9px] font-bold text-emerald-700">Avg</span>
                       </th>
                       {visibleChildren.map((child) => (
-                        <GroupChildHeader key={child.id} activity={child} classCalculationMode={calculationMode} groupCalculationMode={activity.calculationMode!} />
+                        <GroupChildHeader key={child.id} activity={child} classCalculationMode={calculationMode} groupCalculationMode={activity.calculationMode!} onDelete={handleDeleteActivity} />
                       ))}
                     </>
                   );
@@ -392,7 +409,7 @@ export function ScoresTable({
               <td className="px-3 py-2 border-b border-stone-200 bg-white sticky left-0 z-10">
                 <div className="flex flex-col">
                   <span className="text-sm font-bold text-stone-900">
-                    {student.lastName}, {student.firstName}
+                    {formatStudentNameLastFirst(student.firstName, student.lastName)}
                   </span>
                   <span className="text-[10px] text-stone-600 font-mono">{student.studentCode}</span>
                 </div>
@@ -401,9 +418,8 @@ export function ScoresTable({
               {visibleColumns.map((col) => {
                 const { activity, type } = col;
                 const isReadOnly = type === "group-avg";
-                const scoreVal = getScoreValue(activity.id, student.id, scores);
-                const cls = classes.find(c => c.id === classId);
-                const passingScore = cls?.passingScore ?? (scoreType === 'percentage' ? 70 : 6);
+                const scoreVal = getScoreValue(activity.id, student.id, scores, activities);
+                const passingScore = classData?.passingScore ?? (scoreType === 'percentage' ? 70 : 6);
                 const isPassing = scoreVal >= passingScore;
 
                 return (

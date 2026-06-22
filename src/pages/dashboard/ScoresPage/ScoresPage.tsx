@@ -1,23 +1,28 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router";
-import {
-  classes,
-  getStudentsByClass,
-  getActivitiesByClass,
-  getScoresByClass,
-} from "../../../data/mockData";
 import { useClassData } from "../../../contexts/ClassDataContext";
 import { ScoresTable } from "./ScoresTable";
 import { ScoresToolbar } from "./ScoresToolbar";
 import { ActivityModal } from "./ActivityModal";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download, Loader2 } from "lucide-react";
 import { ExportModal } from "../../../components/ui/ExportModal";
+import { getClassById } from "../../../services/class.service";
+import { getStudentsByClassId } from "../../../services/student.service";
+import { getActivitiesByClassId } from "../../../services/activity.service";
+import { getScoresByClassId } from "../../../services/score.service";
+import { createActivity } from "../../../services/activity.service";
+import { ApiError } from "../../../lib/api";
+import type { ApiClass, ApiActivity } from "../../../types/api";
 
 function ScoresPageContent() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { students, setClassData, setStudents, setActivities, setScores, addActivity } = useClassData();
 
+  const [cls, setCls] = useState<ApiClass | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  
   const [searchQuery, setSearchQuery] = useState("");
   const [sortColumn, setSortColumn] = useState<string | null>(null);
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
@@ -28,31 +33,58 @@ function ScoresPageContent() {
   const [showActivityModal, setShowActivityModal] = useState(false);
   const [showExport, setShowExport] = useState(false);
 
-  const cls = classes.find((c) => c.id === id);
-
-  // Load data on mount
   useEffect(() => {
-    if (cls) {
-      setClassData(cls);
-      setStudents(getStudentsByClass(cls.id));
-      setActivities(getActivitiesByClass(cls.id));
-      setScores(getScoresByClass(cls.id));
+    if (id) {
+      loadScoresData(id);
     }
-  }, [cls, setClassData, setStudents, setActivities, setScores]);
+  }, [id]);
 
-  if (!cls) {
-    return (
-      <div className="flex flex-col items-center justify-center h-64">
-        <p className="text-lg font-bold text-stone-900">Class not found</p>
-        <button onClick={() => navigate("/dashboard/classes")} className="mt-4 text-emerald-700 font-bold underline">
-          Back to classes
-        </button>
-      </div>
-    );
+  async function loadScoresData(classId: string) {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const [classData, studentsData, activitiesData, scoresData] = await Promise.all([
+        getClassById(classId),
+        getStudentsByClassId(classId),
+        getActivitiesByClassId(classId),
+        getScoresByClassId(classId),
+      ]);
+
+      setCls(classData);
+      setClassData(classData);
+      setStudents(studentsData);
+      setActivities(activitiesData);
+      setScores(scoresData);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Failed to load scores data");
+      }
+    } finally {
+      setLoading(false);
+    }
   }
 
-  const handleAddActivities = (newActivities: import("../../../data/mockData").Activity[]) => {
-    newActivities.forEach((activity) => addActivity(activity));
+  const handleAddActivities = async (newActivities: ApiActivity[]) => {
+    try {
+      for (const activity of newActivities) {
+        const created = await createActivity(activity.classId, {
+          name: activity.name,
+          description: activity.description || undefined,
+          weight: activity.weight || undefined,
+          activityType: activity.activityType,
+          parentId: activity.parentId || undefined,
+          isGroup: activity.isGroup,
+          calculationMode: activity.calculationMode || undefined,
+          sortOrder: activity.sortOrder,
+        });
+        addActivity(created);
+      }
+    } catch (err) {
+      console.error("Failed to create activities", err);
+    }
   };
 
   const handleReset = () => {
@@ -66,6 +98,25 @@ function ScoresPageContent() {
   };
 
   const { activities } = useClassData();
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
+      </div>
+    );
+  }
+
+  if (error || !cls) {
+    return (
+      <div className="flex flex-col items-center justify-center h-64">
+        <p className="text-lg font-bold text-stone-900">{error || "Class not found"}</p>
+        <button onClick={() => navigate("/dashboard/classes")} className="mt-4 text-emerald-700 font-bold underline">
+          Back to classes
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">

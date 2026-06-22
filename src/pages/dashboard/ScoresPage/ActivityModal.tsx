@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { X, Plus, Trash2 } from "lucide-react";
-import type { Activity, ActivityType, CalculationMode } from "../../../data/mockData";
+import type { ApiActivity, ActivityType, CalculationMode } from "../../../types/api";
 
 interface ActivityModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (activities: Activity[]) => void;
+  onSave: (activities: ApiActivity[]) => void;
   classId: string;
   classCalculationMode: CalculationMode;
 }
@@ -50,7 +50,8 @@ export function ActivityModal({ isOpen, onClose, onSave, classId, classCalculati
     const parsedWeight = parseFloat(weight) || 1;
     const groupId = `new-${Date.now()}`;
 
-    const newGroup: Activity = {
+    const now = new Date().toISOString();
+    const newGroup: ApiActivity = {
       id: groupId,
       classId,
       parentId: null,
@@ -62,9 +63,13 @@ export function ActivityModal({ isOpen, onClose, onSave, classId, classCalculati
       calculationMode: isGroup ? calculationMode : null,
       isCollapsed: false,
       sortOrder: 999,
+      isDeleted: false,
+      deletedAt: null,
+      createdAt: now,
+      updatedAt: now,
     };
 
-    const newActivities: Activity[] = [newGroup];
+    const newActivities: ApiActivity[] = [newGroup];
 
     // Create sub-activities with parentId pointing to the group
     if (isGroup && subActivities.length > 0) {
@@ -82,6 +87,10 @@ export function ActivityModal({ isOpen, onClose, onSave, classId, classCalculati
           calculationMode: null,
           isCollapsed: false,
           sortOrder: idx + 1,
+          isDeleted: false,
+          deletedAt: null,
+          createdAt: now,
+          updatedAt: now,
         });
       });
     }
